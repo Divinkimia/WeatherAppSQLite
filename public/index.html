@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Node.js - using Geolocalisation API</title>
+    <!-- Bootstrap CSS -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+</head>
+<body>
+    <script>
+        if ("geolocation" in navigator)
+        {
+            /*geolocation valide*/
+            console.log('geolocation available');
+
+            navigator.geolocation.getCurrentPosition(async(position) => {
+                // quand c'est pret 
+                console.log(position.coords.latitude);
+
+                const lat = position.coords.latitude;
+                document.getElementById('latitude').textContent = lat; 
+                console.log(position.coords.longitude);
+                
+                const long = position.coords.longitude;
+                document.getElementById('longitude').textContent = long; 
+
+                const data = {lat, long};
+                    const options = {
+                    method: 'POST',
+                        headers: {
+                            "Content-Type": "application/json"
+                        },
+                        body: JSON.stringify(data)
+                    };
+
+                // Requete fech qui utilise les fonction asynchr
+                const response = await fetch('/api',options);
+                const dataResponse = await response.json();
+                console.log(dataResponse);
+
+            });
+            
+        }
+        else  
+        {
+            /*geolocation non valide*/
+            console.log('geolocation not available');
+        }
+    </script> 
+<div class="container mt-5">
+    <div class="row">
+        <div class="col-12 col-md-8 col-lg-6 mx-auto">
+            <div class="card shadow">
+                <div class="card-body">
+                    <h1 class="card-title text-center mb-4">Géolocalisation</h1>
+                    <div class="alert alert-info">
+                        <p class="mb-2">
+                            <strong>Votre position :</strong>
+                        </p>
+                        <p class="mb-2">
+                            <span class="badge bg-primary">Latitude:</span> <span id="latitude">-</span> °
+                        </p>
+                        <p class="mb-3">
+                            <span class="badge bg-primary">Longitude:</span> <span id="longitude">-</span> °
+                        </p>
+                    </div>
+                    <div class="d-grid gap-2">
+                        <button id="submit" class="btn btn-primary btn-lg">Envoyer</button>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+<script>
+    let lat;
+    let long;
+
+    const bouton = document.getElementById('submit');
+
+    bouton.addEventListener('click', async event => {
+        const data = {lat, long};
+        const options = {
+            method: 'POST',
+            headers : {
+                "Content-Type": "application/json"
+            },
+            body: JSON.stringify(data)
+        };
+
+        const response = await fetch('/api',options);
+        const dataResponse = await reponse.json();
+        console.log(dataResponse);
+    });
+</script>
+<!-- Bootstrap JS -->
+<script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/js/bootstrap.bundle.min.js"></script>
+</body>
+</html>
