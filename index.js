@@ -1,153 +1,98 @@
+const sqlite3 = require('sqlite3').verbose();
+const express = require('express');
 
-const sqlite3 = require('sqlite3').verbose(); // importation de la bibliothèque sqlite3
-const express = require('express'); // importation de la bibliothèque express
-
-const app = express(); // création de l'application express
-
-
-
+const app = express();
 
 app.use(express.static('public'));
 app.use(express.json({ limit: '1mb' }));
 
-const db = new sqlite3.Database('./weather.Appdb', (err) => {
+// Connexion SQLite
+const db = new sqlite3.Database('./weatherApp.db', (err) => {
     if (err) {
-        console.log(err.message);
+        console.error('❌ Erreur SQLite :', err.message);
+    } else {
+        console.log('✅ Connecté à weatherApp.db');
     }
-    else {
-        console.log('Connecter à la base de données weather.Appdb SQlite.');
-    }
-}); // création ou ouverture de la base de données SQLite
-
-app.post('/api', (req, res) => {
-    const data = req.body;
-    console.log('Données reçues :', data);
-
-    res.json({
-        message: 'Données reçues avec succès',
-        lat: data.lat,
-        long: data.long
-    });
 });
 
-db.serialize(function() {
-    let sql = 'CREATE TABLE IF NOT EXISTS geoloc(id INTEGER PRIMARY KEY, latitude TEXT NOT NULL, longitude TEXT NOT NULL, timestamp REAL NOT NULL)';
-    
-    db.run(sql,(err) => {
+// Création table
+db.serialize(() => {
+    db.run(`
+        CREATE TABLE IF NOT EXISTS geoloc (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            latitude REAL NOT NULL,
+            longitude REAL NOT NULL,
+            mood TEXT,
+            timestamp INTEGER NOT NULL
+        )
+    `, (err) => {
         if (err) {
-            console.log(err.message);
-        }
-        else {
-            console.log('création de la table géoloc.');
+            console.error(err.message);
+        } else {
+            console.log('✅ Table geoloc prête');
         }
     });
 });
 
-function Inserer (lat , long, timestamp) {
-    db.serialize(function() {
-
-        const stmt = db.prepare('INSERT INTO geoloc (latitude, longitude, timestamp) VALUES (?, ?, ?)');
-        stmt.run(lat, long, timestamp) ;
-        stmt.finalize((err) => {
+// INSERT sécurisé
+function inserer(lat, long, mood, timestamp) {
+    db.run(
+        'INSERT INTO geoloc (latitude, longitude, mood, timestamp) VALUES (?, ?, ?, ?)',
+        [lat, long, mood, timestamp],
+        function (err) {
             if (err) {
-                console.log(err.message);
+                console.error('❌ Erreur insertion :', err.message);
+            } else {
+                console.log('✅ Donnée insérée, ID =', this.lastID);
             }
-            else {
-                console.log('Données insérées avec succès dans la table géoloc.');
-            }
-        });
-    });
+        }
+    );
 }
 
-    function Afficher() {
-        db.serialize(function() {
-            db.each('SELECT id, latitude, longitude, timestamp FROM geoloc', (err, row) => {
-                console.log(row.id +":" + row.latitude +" " + row.longitude + ", " + row.timestamp);
-            });
-    });
-}           
+// API POST - Ajouter une géolocalisation
+app.post('/api', (req, res) => {
+    const { lat, long, mood } = req.body;
 
-async function databaseInsert(data) {
-    let resultInsert = await Inserer(data.lat, data.long, data.timestamp);
-    let resultAfficher = await Afficher();
-};
+    console.log('📨 Requête reçue:', { lat, long, mood });
 
-//POST method
-app.post('/api', (request, response) => {
-    console.log('I got a request');
-    console.log(request.body);
-    const data = request.body;
+    // Validation
+    if (typeof lat !== 'number' || typeof long !== 'number') {
+        console.error('❌ Validation échouée: coordonnées invalides');
+        return res.status(400).json({
+            error: 'Coordonnées invalides'
+        });
+    }
 
-    databaseInsert(data);
+    const timestamp = Date.now();
+    inserer(lat, long, mood, timestamp);
 
-    response.json({
-        message: 'Données reçues avec succès',
-        lat: data.lat,
-        long: data.long
+    res.json({
+        status: 'ok',
+        message: 'Données enregistrées avec succès',
+        latitude: lat,
+        longitude: long,
+        mood,
+        timestamp
     });
 });
 
-app.listen(3000, () => console.log('listening at 3000')); // demarre le serveur
+// API GET - Récupérer tous les enregistrements
+app.get('/api/all', (req, res) => {
+    db.all('SELECT id, latitude, longitude, mood, timestamp FROM geoloc ORDER BY timestamp DESC', (err, rows) => {
+        if (err) {
+            return res.status(500).json({
+                error: 'Erreur lors de la récupération des données'
+            });
+        }
 
+        res.json({
+            status: 'ok',
+            data: rows || []
+        });
+    });
+});
 
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-//const dataArray = []; // le tableau pour stocker les informations  
-
-//Methode post
-
-//app.post('/api', (request, response) => {
-      //  console.log('I got a request');
-    //console.log(request.body);
-    //const data = request.body;
-    //saveToDatabase(data); //sauvegarde dans le fichier database.txt
-   // const alldata = getDatabase(); //recupere toutes les données du fichier database.txt
-   // response.json(alldata); //renvoie toutes les données au client
-    //console.log(alldata); 
-
-//});
-
-//function saveToDatabase(data) {
-   // const dataString = JSON.stringify(data);
-    //fs.appendFileSync("database.txt", dataString + "\n");
-//}
-
-//function getDatabase() {
-    //const rawData = fs.readFileSync("database.txt").toString().trim();
-  //  const lines = rawData.split("\n");
-  // const alldata = [];
-   // for (const line of lines) {
-    //    const data = JSON.parse(line);
-       // alldata.push(data);
-   // }
-   // return alldata;
-//}
-
-//function clearDatabase() {
-   // fs.writeFileSync("database.txt", "");
-//}
-
-
-
-
-
-
+// Lancement serveur
+app.listen(3000, () => {
+    console.log('🚀 Serveur actif sur http://localhost:3000');
+});
